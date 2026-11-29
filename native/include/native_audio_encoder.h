@@ -160,7 +160,7 @@ public:
         weight_buffer=ggml_backend_alloc_ctx_tensors(weights,gpu?gpu:cpu);
         need(weight_buffer,"Cannot allocate native audio weights");
         ggml_backend_buffer_set_usage(weight_buffer,GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
-        std::ifstream stream(path,std::ios::binary);
+        std::ifstream stream(wemm_platform::path(path),std::ios::binary);
         std::vector<char> buffer;
         for(int64_t i=0;i<gguf_get_n_tensors(file);++i) {
             auto * tensor=ggml_get_tensor(weights,gguf_get_tensor_name(file,i));

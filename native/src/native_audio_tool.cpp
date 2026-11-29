@@ -1,14 +1,18 @@
 #include "native_audio_encoder.h"
 #include <chrono>
 #include <iostream>
+#ifndef _WIN32
 #include <execinfo.h>
+#endif
 
-int main(int argc,char ** argv) {
+static int run(int argc,char ** argv) {
     using namespace wemm_audio;
+#ifndef _WIN32
     std::signal(SIGSEGV,[](int signum) {
         void * frames[48];const int count=backtrace(frames,48);
         backtrace_symbols_fd(frames,count,STDERR_FILENO);_exit(128+signum);
     });
+#endif
     try {
         std::string source,model,output,mel_file;
         bool use_gpu=false,prepare_only=false,bf16=true;
@@ -37,17 +41,17 @@ int main(int argc,char ** argv) {
         }
         namespace fs=std::filesystem;
         need(!output.empty() && (!source.empty() != !mel_file.empty()),"Supply output and exactly one audio/reference-mel input");
-        need(!fs::exists(output),"Output exists; choose a new diagnostic attempt");
+        need(!fs::exists(wemm_platform::path(output)),"Output exists; choose a new diagnostic attempt");
         need(threads>0 && threads<=32,"Invalid thread budget");
-        need(prepare_only || fs::is_regular_file(model),"Audio GGUF is required for encoder inference");
-        fs::create_directories(output);
+        need(prepare_only || fs::is_regular_file(wemm_platform::path(model)),"Audio GGUF is required for encoder inference");
+        fs::create_directories(wemm_platform::path(output));
         auto start=std::chrono::steady_clock::now();
         prepared data;
-        if(!source.empty()) data=preprocess(fs::canonical(source).string(),output,true,
+        if(!source.empty()) data=preprocess(wemm_platform::canonical(source),output,true,
             model.empty()?300:read_audio_protocol(model).windows);
         else {
             std::vector<float> mel(128*3000);
-            std::ifstream stream(mel_file,std::ios::binary);
+            std::ifstream stream(wemm_platform::path(mel_file),std::ios::binary);
             stream.read(reinterpret_cast<char *>(mel.data()),mel.size()*sizeof(float));
             char extra;need(bool(stream) && !stream.get(extra),"Reference mel must be exactly 128x3000 F32");
             data.segments.push_back(std::move(mel));data.metadata={{"offline_reference_mel",mel_file}};
@@ -66,7 +70,7 @@ int main(int argc,char ** argv) {
         data.metadata["compute"]=bf16?"bf16-operation-rounding-f32-accumulation":"f32";
         data.metadata["GPU"]=use_gpu?1:0;
         data.metadata["seconds"]=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
-        std::ofstream stream(output+"/completion.json");stream<<data.metadata.dump(2)<<'\n';
+        std::ofstream stream(wemm_platform::path(output+"/completion.json"));stream<<data.metadata.dump(2)<<'\n';
         stream.close();need(bool(stream),"Cannot save audio completion");
         std::cout<<data.metadata.dump()<<'\n';
         return 0;
@@ -74,3 +78,13 @@ int main(int argc,char ** argv) {
         std::cerr<<error.what()<<'\n';return 1;
     }
 }
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t ** argv) {
+    return wemm_platform::utf8_main(argc, argv, run);
+}
+#else
+int main(int argc, char ** argv) {
+    return run(argc, argv);
+}
+#endif

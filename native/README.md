@@ -22,6 +22,51 @@ The build fetches and verifies the llama.cpp revision pinned in
 [llama.cpp.lock.json](llama.cpp.lock.json). Use `--llama-source` to use an existing
 checkout at that revision.
 
+## Build for Windows x64 (CPU)
+
+Use CMake 4.2 or newer, Visual Studio Build Tools 2026 with the C++ toolset
+and Windows SDK, Git, and Python 3.10 or newer. From this worktree in PowerShell,
+point the build script at the sibling checkout of the pinned llama.cpp revision.
+
+```powershell
+$env:CMAKE_GENERATOR = 'Visual Studio 18 2026'
+$env:CMAKE_GENERATOR_PLATFORM = 'x64'
+python .\native\build.py --backend cpu --llama-source ..\llama.cpp-pinned --build-dir ..\build-win-cpu --prefix ..\runtime-win-cpu --jobs 4
+..\runtime-win-cpu\bin\wemm-native.exe --help
+..\runtime-win-cpu\bin\wemm-native-audio.exe --help
+```
+
+Make a native FFmpeg build supporting `-fps_mode passthrough` available on PATH
+with `ffmpeg.exe` and `ffprobe.exe` for video and audio. The executables can
+exercise preprocessing with `--prepare-only` before
+the model weights are available. Use a new output path on each run.
+
+## Build for Windows x64 (CUDA SM89)
+
+Install NVIDIA CUDA Toolkit 13.4.3 x64 with `nvcc`, cuBLAS development files,
+and Visual Studio integration. From this worktree in a new PowerShell session,
+pin CMake to the installed Toolkit directory and build the RTX 4060 variant.
+
+```powershell
+$project = Split-Path -Parent (Get-Location).Path
+$toolkit = $env:CUDA_PATH_V13_4
+$build = Join-Path $project 'build-win-cuda-sm89'
+$options = @(
+    '-S', 'native', '-B', $build, '-G', 'Visual Studio 18 2026', '-A', 'x64',
+    '-T', "cuda=$toolkit", "-DCUDAToolkit_ROOT=$toolkit",
+    "-DLLAMA_CPP_DIR=$project\llama.cpp-pinned",
+    "-DCMAKE_INSTALL_PREFIX=$project\runtime-win-cuda-sm89",
+    '-DGGML_CUDA=ON', '-DGGML_CUDA_NCCL=OFF',
+    '-DCMAKE_CUDA_ARCHITECTURES=89-real', '-DCMAKE_CUDA_FLAGS=--split-compile=2'
+)
+cmake @options
+cmake --build $build --config Release --target wemm-native wemm-native-audio --parallel 4
+cmake --install $build --config Release
+```
+
+Launch the executables in `runtime-win-cuda-sm89\bin` with the Toolkit's
+`bin\x64` directory on PATH for the CUDA runtime and cuBLAS libraries.
+
 ## Run from the Hub
 
 ```bash

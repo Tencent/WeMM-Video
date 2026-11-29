@@ -112,7 +112,7 @@ inline json infer(json request,const std::string & directory,llama_model * model
             const auto * image=mtmd_input_chunk_get_tokens_image(u.image);
             for(size_t j=0;j<n;++j) {
                 auto p=mtmd_image_tokens_get_decoder_pos(image,checked_past,j);
-                positions.insert(positions.end(),{p.t,p.y,p.x});
+                wemm_video::append_decoder_positions(positions, p);
             }
             checked_past+=mtmd_input_chunk_get_n_pos(u.image);
         } else {
@@ -130,16 +130,16 @@ inline json infer(json request,const std::string & directory,llama_model * model
         need(checked_past==request.at("expected_next_position").get<llama_pos>(),"Native audio-video next position differs from HF");
     }
     {
-        std::ofstream out(directory+"/positions.i32",std::ios::binary);
+        std::ofstream out(wemm_platform::path(directory+"/positions.i32"),std::ios::binary);
         out.write(reinterpret_cast<const char *>(positions.data()),positions.size()*sizeof(int32_t));
         out.close();need(bool(out),"Cannot save audio-video positions");
-        std::ofstream r(directory+"/native_audio_request.json");r<<request.dump()<<'\n';
+        std::ofstream r(wemm_platform::path(directory+"/native_audio_request.json"));r<<request.dump()<<'\n';
         r.close();need(bool(r),"Cannot save prepared audio-video request");
     }
     const double layout_seconds=elapsed(layout_started);
     std::vector<float> embeddings;embeddings.reserve(audio_count*hidden);
     if(audio_count) {
-        const std::string projector=std::filesystem::canonical(request.at("audio_projector").get<std::string>()).string();
+        const std::string projector=wemm_platform::canonical(request.at("audio_projector").get<std::string>());
         const std::string mode=request.value("audio_compute",std::string("bf16"));
         need(mode=="bf16" || mode=="f32","Unsupported native audio compute mode");
         if(!audio) {
@@ -153,7 +153,7 @@ inline json infer(json request,const std::string & directory,llama_model * model
         size_t segment=0;
         for(const auto & item:request.at("native_audio")) for(const auto & path:item.at("mel_files")) {
             const auto read_started=clock();
-            std::vector<float> mel(128*3000);std::ifstream in(path.get<std::string>(),std::ios::binary);
+            std::vector<float> mel(128*3000);std::ifstream in(wemm_platform::path(path.get<std::string>()),std::ios::binary);
             in.read(reinterpret_cast<char *>(mel.data()),mel.size()*sizeof(float));
             char extra;need(bool(in) && !in.get(extra),"Invalid native-prepared mel size");
             mel_read_seconds+=elapsed(read_started);mel_bytes+=mel.size()*sizeof(float);

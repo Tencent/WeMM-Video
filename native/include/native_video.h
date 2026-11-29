@@ -1,87 +1,34 @@
 #pragma once
+#include "mtmd.h"
 #include "nlohmann/json.hpp"
+#include "native_platform.h"
+#include "native_process.h"
 #include "third_party/torch_u8_resize.h"
-#include <cerrno>
 #include <array>
 #include <algorithm>
 #include <cmath>
-#include <csignal>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <locale>
-#include <spawn.h>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include <sys/wait.h>
-#include <unistd.h>
-#include <fcntl.h>
-
-extern char ** environ;
 
 namespace wemm_video {
 using json = nlohmann::ordered_json;
 
-// External FFmpeg supplies decoded RGB only. Sampling, resize, prompt layout and
-// temporal grouping are C++; no shell expansion, Python or HF process is used.
-class pipe_process {
-    pid_t pid = -1;
-    int output = -1;
-public:
-    pipe_process(std::vector<std::string> arguments, const std::string & log) {
-        int handles[2];
-        if (pipe(handles) != 0) throw std::runtime_error("Cannot create decoder pipe");
-        std::vector<char *> pointers;
-        for (auto & a : arguments) pointers.push_back(a.data());
-        pointers.push_back(nullptr);
-        posix_spawn_file_actions_t actions;
-        posix_spawn_file_actions_init(&actions);
-        posix_spawn_file_actions_adddup2(&actions,handles[1],STDOUT_FILENO);
-        posix_spawn_file_actions_addclose(&actions,handles[0]);
-        posix_spawn_file_actions_addclose(&actions,handles[1]);
-        posix_spawn_file_actions_addopen(&actions,STDERR_FILENO,log.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
-        const int code=posix_spawnp(&pid,pointers[0],&actions,nullptr,pointers.data(),environ);
-        posix_spawn_file_actions_destroy(&actions);
-        close(handles[1]); output=handles[0];
-        if (code) { close(output); output=-1; pid=-1; throw std::runtime_error("Cannot start decoder: "+std::string(std::strerror(code))); }
-    }
-    pipe_process(const pipe_process &)=delete;
-    ~pipe_process() {
-        if (output>=0) close(output);
-        if (pid>0) { kill(pid,SIGTERM); int status; while(waitpid(pid,&status,0)<0 && errno==EINTR) {} }
-    }
-    size_t read_bytes(uint8_t * buffer, size_t size) {
-        size_t used=0;
-        while(used<size) {
-            const ssize_t count=read(output,buffer+used,size-used);
-            if (count<0 && errno==EINTR) continue;
-            if (count<0) throw std::runtime_error("Decoder pipe read failed");
-            if (count==0) break;
-            used+=count;
+inline void append_decoder_positions(std::vector<int32_t> & positions, const mtmd_decoder_pos & pos) {
+    for (const uint32_t coordinate : {pos.t, pos.y, pos.x}) {
+        if (coordinate > static_cast<uint32_t>(std::numeric_limits<int32_t>::max())) {
+            throw std::runtime_error("Decoder position exceeds signed 32-bit evidence format");
         }
-        return used;
+        positions.push_back(static_cast<int32_t>(coordinate));
     }
-    std::string capture(size_t maximum=4*1024*1024) {
-        std::string result; std::array<uint8_t,4096> bytes;
-        for (;;) {
-            const auto n=read_bytes(bytes.data(),bytes.size());
-            if (!n) break;
-            if (result.size()+n>maximum) throw std::runtime_error("Probe output exceeds metadata limit");
-            result.append(reinterpret_cast<const char *>(bytes.data()),n);
-        }
-        finish();return result;
-    }
-    void finish() {
-        int status=0;pid_t done;
-        do { done=waitpid(pid,&status,0); } while(done<0 && errno==EINTR);
-        pid=-1;
-        if (done<0 || !WIFEXITED(status) || WEXITSTATUS(status)!=0)
-            throw std::runtime_error("FFmpeg/FFprobe failed; inspect native decoder log");
-    }
-};
+}
 
 inline int round_even(double value) {
     const double low=std::floor(value), fraction=value-low;
@@ -110,7 +57,7 @@ inline clip_image_size target_size(int width, int height, int maximum, int minim
 inline void prepare(json & request, const std::string & directory) {
     if (!request.contains("raw_video")) return;
     namespace fs = std::filesystem;
-    const std::string video=fs::canonical(request.at("raw_video").get<std::string>()).string();
+    const std::string video=wemm_platform::canonical(request.at("raw_video").get<std::string>());
     pipe_process probe({"ffprobe","-v","error","-select_streams","v:0","-show_entries",
                         "stream=width,height,avg_frame_rate,nb_frames","-of","json",video},directory+"/ffprobe.log");
     auto streams=json::parse(probe.capture()).at("streams");
@@ -156,7 +103,13 @@ inline void prepare(json & request, const std::string & directory) {
         selection+="eq(n\\,"+std::to_string(indices[i])+")";
     }
     pipe_process decode({"ffmpeg","-nostdin","-v","error","-threads","1","-i",video,"-an",
-                         "-vf",selection,"-vsync","0","-frames:v",std::to_string(count),"-threads","1",
+                         "-vf",selection,
+#ifdef _WIN32
+                         "-fps_mode","passthrough",
+#else
+                         "-vsync","0",
+#endif
+                         "-frames:v",std::to_string(count),"-threads","1",
                          "-f","rawvideo","-pix_fmt","rgb24","pipe:1"},directory+"/decode.log");
     json prepared=json::array();
     auto media=request.at("media");
@@ -169,18 +122,20 @@ inline void prepare(json & request, const std::string & directory) {
     original.set_size({width,height},false);
     std::vector<uint8_t> rgb(size_t(width)*height*3);
     for(int i=0;i<count;++i) {
-        if(decode.read_bytes(rgb.data(),rgb.size())!=rgb.size())
+        if(decode.read_bytes(rgb.data(),rgb.size())!=rgb.size()) {
+            decode.finish();
             throw std::runtime_error("Source-index decoder emitted incomplete RGB frame");
+        }
         original.cpy_buf(rgb);
         wemm_torch_u8_resize::resize(original,scaled,size.width,size.height,RESIZE_ALGO_BICUBIC);
         const std::string name="frame-"+std::to_string(i)+".ppm";
-        const auto path=fs::absolute(fs::path(directory)/name).string();
+        const auto path=fs::absolute(wemm_platform::path(directory)/name);
         std::ofstream out(path,std::ios::binary);
         out << "P6\n" << size.width << ' ' << size.height << "\n255\n";
         const auto & data=scaled.get_ro_buf();
         out.write(reinterpret_cast<const char *>(data.data()),data.size());out.close();
         if(!out) throw std::runtime_error("Cannot save native RGB frame");
-        prepared.push_back({{"path",path},{"video_frame",true},{"id","hf-video+"+std::to_string(i)}});
+        prepared.push_back({{"path",path.u8string()},{"video_frame",true},{"id","hf-video+"+std::to_string(i)}});
         if(i%2==0) {
             const double seconds=(indices[i]/fps+indices[i+1]/fps)/2;
             std::ostringstream stamp;stamp.imbue(std::locale::classic());

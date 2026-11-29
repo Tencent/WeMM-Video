@@ -37,15 +37,17 @@ def main():
             ['git', 'init', str(source)],
             ['git', '-C', str(source), 'remote', 'add', 'origin', lock['repository']],
             ['git', '-C', str(source), 'fetch', '--depth=1', 'origin', lock['revision']],
-            ['git', '-C', str(source), 'checkout', '--detach', 'FETCH_HEAD'],
+            ['git', '-C', str(source), '-c', 'core.autocrlf=false',
+             '-c', 'core.hooksPath=' + os.devnull, 'checkout', '--detach', 'FETCH_HEAD'],
         ]
     configure = ['cmake', '-S', str(ROOT), '-B', str(build), '-DCMAKE_BUILD_TYPE=Release',
                  '-DLLAMA_CPP_DIR=' + str(source), '-DCMAKE_INSTALL_PREFIX=' + str(prefix),
                  '-DGGML_CUDA=' + ('ON' if args.backend == 'cuda' else 'OFF')]
     if args.cuda_architectures:
         configure.append('-DCMAKE_CUDA_ARCHITECTURES=' + args.cuda_architectures)
-    build_commands = [configure, ['cmake', '--build', str(build), '--parallel', str(args.jobs)],
-                      ['cmake', '--install', str(build)]]
+    build_commands = [configure,
+                      ['cmake', '--build', str(build), '--config', 'Release', '--parallel', str(args.jobs)],
+                      ['cmake', '--install', str(build), '--config', 'Release']]
     if args.dry_run:
         print(json.dumps({'commands': commands + build_commands}, indent=2))
         return
@@ -54,7 +56,8 @@ def main():
     verify_upstream(source)
     for command in build_commands:
         subprocess.run(command, check=True)
-    print(f'Installed: {prefix / "bin/wemm-native"}')
+    executable = 'wemm-native.exe' if os.name == 'nt' else 'wemm-native'
+    print(f'Installed: {prefix / "bin" / executable}')
 
 
 if __name__ == '__main__':

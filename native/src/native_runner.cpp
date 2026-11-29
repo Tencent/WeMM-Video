@@ -35,7 +35,7 @@ static std::string piece(const llama_vocab * vocab, llama_token token) {
     return std::string(data.data(), n);
 }
 
-int main(int argc, char ** argv) {
+static int run(int argc, char ** argv) {
     wemm_native_cli cli;
     try {
         cli.parse(argc, argv);
@@ -43,7 +43,7 @@ int main(int argc, char ** argv) {
         if (cli.prepare_only) {
             const auto result = json({{"status","prepared"},{"request",cli.directory+"/request.json"},
                 {"runtime","C++ FFmpeg RGB decode + native sampling/resize/layout; no model loaded"}}).dump();
-            std::ofstream out(cli.output);out << result << '\n';out.close();
+            std::ofstream out(wemm_platform::path(cli.output));out << result << '\n';out.close();
             if (!out) throw std::runtime_error("Cannot write preparation receipt");
             std::cout << result << '\n';return 0;
         }
@@ -51,8 +51,8 @@ int main(int argc, char ** argv) {
         if (cli.enabled) {
             // Match the measured native accuracy configuration by default.
             // Explicit environment settings remain available for controlled A/Bs.
-            if (!std::getenv("GGML_CUDA_DISABLE_GRAPHS")) setenv("GGML_CUDA_DISABLE_GRAPHS","1",0);
-            if (!std::getenv("GGML_CUDA_CUBLAS_COMPUTE_TYPE")) setenv("GGML_CUDA_CUBLAS_COMPUTE_TYPE","f32",0);
+            wemm_platform::set_default_env("GGML_CUDA_DISABLE_GRAPHS", "1");
+            wemm_platform::set_default_env("GGML_CUDA_CUBLAS_COMPUTE_TYPE", "f32");
         }
     } catch (const std::exception & error) {
         std::cerr << error.what() << '\n';
@@ -104,14 +104,14 @@ int main(int argc, char ** argv) {
             if (directory.empty()) break;
             try {
                 const auto begin = clock_type::now();
-                std::ifstream request_stream(directory + "/request.json");
+                std::ifstream request_stream(wemm_platform::path(directory + "/request.json"));
                 json request = json::parse(request_stream);
                 if(request.contains("raw_audio")) {
                     const auto result=wemm_audio::infer(request,directory,model.get(),ctx.get(),vision.get(),
                         mp.n_gpu_layers,cp.n_threads,cp.n_batch,vp.flash_attn_type==LLAMA_FLASH_ATTN_TYPE_ENABLED,audio,loaded_audio_model);
                     const auto serialized=result.dump(-1,' ',false,json::error_handler_t::replace);
                     if(cli.enabled) {
-                        std::ofstream out(cli.output);out<<serialized<<'\n';out.close();
+                        std::ofstream out(wemm_platform::path(cli.output));out<<serialized<<'\n';out.close();
                         require(bool(out),"Cannot save native audio CLI result");
                     }
                     std::cout<<serialized<<'\n'<<std::flush;continue;
@@ -241,7 +241,7 @@ int main(int argc, char ** argv) {
                         const auto * image = mtmd_input_chunk_get_tokens_image(chunk);
                         for (size_t j = 0; j < n; ++j) {
                             const auto pos = mtmd_image_tokens_get_decoder_pos(image, checked_past, j);
-                            checked_positions.insert(checked_positions.end(), {pos.t, pos.y, pos.x});
+                            wemm_video::append_decoder_positions(checked_positions, pos);
                         }
                     }
                     checked_past += mtmd_input_chunk_get_n_pos(chunk);
@@ -255,7 +255,7 @@ int main(int argc, char ** argv) {
                             "canonical MRoPE positions differ from HF");
                 }
                 if (canonical || prepared || request.value("save_embeddings", false)) {
-                    std::ofstream out(directory + "/positions.i32", std::ios::binary);
+                    std::ofstream out(wemm_platform::path(directory + "/positions.i32"), std::ios::binary);
                     out.write(reinterpret_cast<const char *>(checked_positions.data()), checked_positions.size() * sizeof(int32_t));
                     out.close(); require(bool(out), "cannot save position evidence");
                 }
@@ -287,7 +287,7 @@ int main(int argc, char ** argv) {
                         row["last_relative_position"] = {pos.t, pos.y, pos.x, pos.z};
                         if (request.value("save_embeddings", false)) {
                             const std::string name = "vision-" + std::to_string(i) + ".f32";
-                            std::ofstream out(directory + "/" + name, std::ios::binary);
+                            std::ofstream out(wemm_platform::path(directory + "/" + name), std::ios::binary);
                             out.write(reinterpret_cast<const char *>(embeddings), n * hidden * sizeof(float));
                             require(bool(out), "cannot save visual evidence");
                             row["embedding_file"] = name;
@@ -305,7 +305,7 @@ int main(int argc, char ** argv) {
                 if (request.value("save_logits", false)) {
                     const auto * logits = llama_get_logits_ith(ctx.get(), -1);
                     require(logits != nullptr, "missing first-step logits");
-                    std::ofstream out(directory + "/logits.f32", std::ios::binary);
+                    std::ofstream out(wemm_platform::path(directory + "/logits.f32"), std::ios::binary);
                     out.write(reinterpret_cast<const char *>(logits), llama_vocab_n_tokens(vocab) * sizeof(float));
                     out.close(); require(bool(out), "cannot save logits");
                 }
@@ -353,7 +353,7 @@ int main(int argc, char ** argv) {
                 // A token budget can end within a UTF-8 sequence; JSON replaces only invalid trailing bytes.
                 const auto serialized = result.dump(-1, ' ', false, json::error_handler_t::replace);
                 if (cli.enabled) {
-                    std::ofstream out(cli.output);
+                    std::ofstream out(wemm_platform::path(cli.output));
                     out << serialized << '\n';
                     out.close(); require(bool(out), "cannot save native CLI result");
                 }
@@ -371,3 +371,13 @@ int main(int argc, char ** argv) {
     llama_backend_free();
     return 0;
 }
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t ** argv) {
+    return wemm_platform::utf8_main(argc, argv, run);
+}
+#else
+int main(int argc, char ** argv) {
+    return run(argc, argv);
+}
+#endif

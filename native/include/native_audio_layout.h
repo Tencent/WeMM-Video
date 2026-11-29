@@ -23,10 +23,10 @@ inline void prepare_input(json & request,const std::string & directory) {
     std::string prompt=request.at("prompt");
     json audio=json::array();
     for(size_t index=0;index<sources.size();++index) {
-        const auto source=fs::canonical(sources[index].get<std::string>()).string();
+        const auto source=wemm_platform::canonical(sources[index].get<std::string>());
         const auto folder=directory+"/audio-"+std::to_string(index);
-        need(!fs::exists(folder),"Native audio evidence directory exists; choose a fresh attempt");
-        fs::create_directory(folder);
+        need(!fs::exists(wemm_platform::path(folder)),"Native audio evidence directory exists; choose a fresh attempt");
+        fs::create_directory(wemm_platform::path(folder));
         if(av) {
             wemm_video::pipe_process probe({"ffprobe","-v","error","-select_streams","a:0",
                 "-show_entries","stream=index","-of","json",source},folder+"/audio_probe.log");
@@ -43,11 +43,11 @@ inline void prepare_input(json & request,const std::string & directory) {
             auto data=preprocess(source,folder,true,protocol.windows);
             info=data.metadata;info["mel_files"]=json::array();
             for(size_t segment=0;segment<data.segments.size();++segment)
-                info["mel_files"].push_back(fs::absolute(folder+"/audio_mel_"+std::to_string(segment)+".f32").string());
+                info["mel_files"].push_back(fs::absolute(wemm_platform::path(folder+"/audio_mel_"+std::to_string(segment)+".f32")).u8string());
         } else {
             info=cached[index];
             need(info.at("protocol")=="release_pcm16_whisper30_qformer_v1" &&
-                 fs::canonical(info.at("source").get<std::string>()).string()==source,
+                 wemm_platform::canonical(info.at("source").get<std::string>())==source,
                  "Native audio cache source or preprocessing protocol differs");
             const auto samples=info.at("decoded_samples").get<size_t>();
             need(samples>0 && samples<=size_t(sample_rate)*60*60*8,"Invalid cached audio length");
@@ -55,7 +55,7 @@ inline void prepare_input(json & request,const std::string & directory) {
             need(info.at("segments")==segments && info.at("audio_tokens")==segments*protocol.windows &&
                  info.at("mel_files").size()==segments,"Invalid cached native audio segment metadata");
             for(const auto & path:info.at("mel_files"))
-                need(fs::is_regular_file(path.get<std::string>()) && fs::file_size(path.get<std::string>())==size_t(128)*3000*4,
+                need(fs::is_regular_file(wemm_platform::path(path.get<std::string>())) && fs::file_size(wemm_platform::path(path.get<std::string>()))==size_t(128)*3000*4,
                      "Invalid native-produced audio cache file");
         }
         const int64_t count=info.at("audio_tokens");

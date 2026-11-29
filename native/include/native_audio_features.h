@@ -13,7 +13,7 @@ inline void need(bool ok, const std::string & message) {
 }
 
 inline void write_floats(const std::string & path, const std::vector<float> & values) {
-    std::ofstream out(path, std::ios::binary);
+    std::ofstream out(wemm_platform::path(path), std::ios::binary);
     out.write(reinterpret_cast<const char *>(values.data()), values.size()*sizeof(float));
     out.close(); need(bool(out), "Cannot save native audio evidence: " + path);
 }

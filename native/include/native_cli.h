@@ -97,15 +97,15 @@ struct wemm_native_cli {
         if(video_audio && !audios.empty()) throw std::runtime_error("Use --video-audio or separate --audio inputs in one request");
         if(!std::isfinite(timestamp_interval) || timestamp_interval<=0 || (audio_compute!="bf16" && audio_compute!="f32"))
             throw std::runtime_error("Invalid audio timestamp interval or compute mode");
-        if (!prepare_only && (!fs::is_regular_file(model) || !fs::is_regular_file(mmproj)))
+        if (!prepare_only && (!fs::is_regular_file(wemm_platform::path(model)) || !fs::is_regular_file(wemm_platform::path(mmproj))))
             throw std::runtime_error("Model and mmproj must be existing regular files");
-        fs::path result = fs::absolute(output);
-        directory = result.string() + ".evidence";
-        if (fs::exists(result) || fs::exists(directory))
+        fs::path result = fs::absolute(wemm_platform::path(output));
+        directory = result.u8string() + ".evidence";
+        if (fs::exists(result) || fs::exists(wemm_platform::path(directory)))
             throw std::runtime_error("Output or evidence directory already exists; choose a new attempt");
         ordered_json request;
         if (!request_file.empty()) {
-            std::ifstream source(request_file);
+            std::ifstream source(wemm_platform::path(request_file));
             if (!source) throw std::runtime_error("Cannot open frozen request");
             source >> request;
             if (max_new_set) request["max_new_tokens"] = max_new;
@@ -113,11 +113,11 @@ struct wemm_native_cli {
             std::string media_prompt;
             std::vector<std::string> media;
             for (const auto & path : images) {
-                media.push_back(fs::canonical(path).string());
+                media.push_back(wemm_platform::canonical(path));
                 media_prompt += "<__media__>\n";
             }
             if (!video.empty()) {
-                media.push_back(fs::canonical(video).string());
+                media.push_back(wemm_platform::canonical(video));
                 media_prompt += "<__media__>\n";
             }
             for(const auto & path:audios) { (void)path;media_prompt+="<__audio__>\n"; }
@@ -126,36 +126,36 @@ struct wemm_native_cli {
                        {"media", media}, {"max_new_tokens", max_new}, {"fps", fps},
                        {"save_embeddings", false}};
             if (!video.empty()) {
-                request["raw_video"] = fs::canonical(video).string();
+                request["raw_video"] = wemm_platform::canonical(video);
                 request["max_frames"] = max_frames;
                 request["total_pixels"] = total_pixels;
             }
             if(!audios.empty() || video_audio) {
                 request["raw_audio"]=ordered_json::array();
-                if(video_audio) request["raw_audio"].push_back(fs::canonical(video).string());
-                else for(const auto & path:audios) request["raw_audio"].push_back(fs::canonical(path).string());
+                if(video_audio) request["raw_audio"].push_back(wemm_platform::canonical(video));
+                else for(const auto & path:audios) request["raw_audio"].push_back(wemm_platform::canonical(path));
                 request["use_audio_in_video"]=video_audio;
                 request["timestamp_interval_sec"]=timestamp_interval;
             }
         }
         if(request.contains("raw_audio")) {
-            if(!audio_projector.empty()) request["audio_projector"]=fs::canonical(audio_projector).string();
+            if(!audio_projector.empty()) request["audio_projector"]=wemm_platform::canonical(audio_projector);
             if(!prepare_only && !request.contains("audio_projector"))
                 throw std::runtime_error("Audio input requires --audio-proj with WeMM audio GGUF");
             request["audio_compute"]=audio_compute;
         }
-        fs::create_directories(directory);
+        fs::create_directories(wemm_platform::path(directory));
         if(!request.contains("native_prepared_media")) wemm_video::prepare(request,directory);
         wemm_audio::prepare_input(request,directory);
-        std::ofstream request_stream(directory + "/request.json");
+        std::ofstream request_stream(wemm_platform::path(directory + "/request.json"));
         request_stream << request.dump() << '\n';
         request_stream.close();
         if (!request_stream) throw std::runtime_error("Cannot write native request evidence");
-        arguments = {argv[0], prepare_only ? "" : fs::canonical(model).string(), prepare_only ? "" : fs::canonical(mmproj).string(),
+        arguments = {argv[0], prepare_only ? "" : wemm_platform::canonical(model), prepare_only ? "" : wemm_platform::canonical(mmproj),
                      std::to_string(gpu), std::to_string(threads), std::to_string(context),
                      std::to_string(batch), std::to_string(min_tokens), std::to_string(max_tokens), std::to_string(fps)};
         for (size_t i = 0; i < arguments.size(); ++i) pointers[i] = arguments[i].data();
         input.str(directory + "\n");
-        output = result.string();
+        output = result.u8string();
     }
 };
