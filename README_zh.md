@@ -8,6 +8,7 @@
   <a href="https://github.com/Tencent/WeMM-Video"><img src="https://img.shields.io/badge/GitHub-WeMM--Video-24292F?logo=github&amp;logoColor=white" alt="GitHub 代码仓库"></a>
   <a href="https://arxiv.org/abs/2611.26409"><img src="https://img.shields.io/badge/arXiv-Paper-B31B1B?logo=arxiv&amp;logoColor=white" alt="arXiv 论文"></a>
   <a href="https://huggingface.co/collections/tencent/wemm-video"><img src="https://img.shields.io/badge/Hugging%20Face-Model%20Collection-FFD21E?logo=huggingface&amp;logoColor=FFD21E" alt="Hugging Face 模型集合"></a>
+  <a href="https://modelscope.cn/collections/WeChat-Vision/WeMM-Video"><img src="https://img.shields.io/badge/ModelScope-Model%20Collection-624aff?logo=modelscope&amp;logoColor=white" alt="ModelScope 模型集合"></a>
   <a href="LICENSE#L12"><img src="https://img.shields.io/badge/License-Apache%202.0-0969DA?logo=apache&amp;logoColor=white" alt="Apache 2.0 许可证"></a>
 </p>
 
