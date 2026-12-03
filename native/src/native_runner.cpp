@@ -241,7 +241,9 @@ int main(int argc, char ** argv) {
                         const auto * image = mtmd_input_chunk_get_tokens_image(chunk);
                         for (size_t j = 0; j < n; ++j) {
                             const auto pos = mtmd_image_tokens_get_decoder_pos(image, checked_past, j);
-                            checked_positions.insert(checked_positions.end(), {pos.t, pos.y, pos.x});
+                            checked_positions.insert(checked_positions.end(), {static_cast<int32_t>(pos.t),
+                                                                               static_cast<int32_t>(pos.y),
+                                                                               static_cast<int32_t>(pos.x)});
                         }
                     }
                     checked_past += mtmd_input_chunk_get_n_pos(chunk);

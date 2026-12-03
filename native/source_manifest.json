@@ -36,16 +36,16 @@
       "sha256": "8e675a96e912ff90d5fe4a401521eb90b6030f015b33be2d5399af70b9b6a7b6"
     },
     "include/native_audio_pipeline.h": {
-      "bytes": 15335,
-      "sha256": "9c859e790613fc8990b19913a0cd47a6044be6907d84899c7cba8ccc830dc6b4"
+      "bytes": 15506,
+      "sha256": "a02f053b956889bcc8ebcf0f91c267bee8319d538fa121534ae1c608487646d6"
     },
     "include/native_cli.h": {
       "bytes": 9318,
       "sha256": "e2657d620c2de5d50fe196cbfa5fc8cadf1fb0fc32c0d05cce3b443abbd237d8"
     },
     "include/native_video.h": {
-      "bytes": 10817,
-      "sha256": "224170d2784b0ccdefeaf0b2ebf6e8f6a1e2155a819651798d0baa25ef7c9199"
+      "bytes": 11239,
+      "sha256": "a33032719c14164217ebf2a27b857b7f023fe0296ea0cbb4e768ba6cec1f3a1f"
     },
     "include/third_party/LICENSE.llama.cpp": {
       "bytes": 1078,
@@ -80,8 +80,8 @@
       "sha256": "5b23a6fe8da141e7f4434114207d15144f0cc8a66eab4cb55dcf2c23cbdaa47f"
     },
     "src/native_runner.cpp": {
-      "bytes": 23306,
-      "sha256": "cccd945db28b4b556bfd52d87d855305c13d9ab1f1c161a5f28554dda9c75b0e"
+      "bytes": 23530,
+      "sha256": "3aca634b176cf4ebd839e86550a0f2e105c6d577da52b9c19435c89b44fe66bf"
     },
     "verify.py": {
       "bytes": 1830,
