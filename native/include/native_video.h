@@ -112,7 +112,8 @@ inline void prepare(json & request, const std::string & directory) {
     namespace fs = std::filesystem;
     const std::string video=fs::canonical(request.at("raw_video").get<std::string>()).string();
     pipe_process probe({"ffprobe","-v","error","-select_streams","v:0","-show_entries",
-                        "stream=width,height,avg_frame_rate,nb_frames","-of","json",video},directory+"/ffprobe.log");
+                        "stream=width,height,avg_frame_rate,nb_frames:stream_side_data_list",
+                        "-of","json",video},directory+"/ffprobe.log");
     auto streams=json::parse(probe.capture()).at("streams");
     if (streams.empty()) throw std::runtime_error("Video has no visual stream");
     auto info=streams.at(0);
@@ -136,7 +137,14 @@ inline void prepare(json & request, const std::string & directory) {
     if(slash==std::string::npos) throw std::runtime_error("Invalid source FPS fraction");
     const double fps=std::stod(rate.substr(0,slash))/std::stod(rate.substr(slash+1));
     if (!std::isfinite(fps)||fps<=0||total<2) throw std::runtime_error("Invalid video FPS/frame count");
-    const int width=info.at("width"),height=info.at("height");
+    int width=info.at("width"),height=info.at("height");
+    // FFmpeg autorotates before emitting RGB. A quarter turn swaps the row and column counts.
+    for (const auto & side : info.value("side_data_list",json::array())) {
+        if (side.value("side_data_type",std::string())=="Display Matrix") {
+            if (std::abs(side.value("rotation",0)%180)==90) std::swap(width,height);
+            break;
+        }
+    }
     const double target_fps=request.value("fps",2.0);
     const int max_frames=request.value("max_frames",128), min_frames=request.value("min_frames",4);
     const int total_pixels=request.value("total_pixels",25165824);
@@ -155,7 +163,7 @@ inline void prepare(json & request, const std::string & directory) {
         if(i) selection+='+';
         selection+="eq(n\\,"+std::to_string(indices[i])+")";
     }
-    pipe_process decode({"ffmpeg","-nostdin","-v","error","-threads","1","-i",video,"-an",
+    pipe_process decode({"ffmpeg","-nostdin","-v","error","-threads","1","-i",video,"-map","0:v:0","-an",
                          "-vf",selection,"-vsync","0","-frames:v",std::to_string(count),"-threads","1",
                          "-f","rawvideo","-pix_fmt","rgb24","pipe:1"},directory+"/decode.log");
     json prepared=json::array();

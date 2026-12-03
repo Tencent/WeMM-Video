@@ -112,7 +112,9 @@ inline json infer(json request,const std::string & directory,llama_model * model
             const auto * image=mtmd_input_chunk_get_tokens_image(u.image);
             for(size_t j=0;j<n;++j) {
                 auto p=mtmd_image_tokens_get_decoder_pos(image,checked_past,j);
-                positions.insert(positions.end(),{p.t,p.y,p.x});
+                positions.insert(positions.end(), {static_cast<int32_t>(p.t),
+                                                   static_cast<int32_t>(p.y),
+                                                   static_cast<int32_t>(p.x)});
             }
             checked_past+=mtmd_input_chunk_get_n_pos(u.image);
         } else {
