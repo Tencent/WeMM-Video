@@ -85,7 +85,7 @@ inline void prepare(json & request, const std::string & directory) {
     const double fps=std::stod(rate.substr(0,slash))/std::stod(rate.substr(slash+1));
     if (!std::isfinite(fps)||fps<=0||total<2) throw std::runtime_error("Invalid video FPS/frame count");
     int width=info.at("width"),height=info.at("height");
-    // Match the dimensions of FFmpeg RGB output after autorotation.
+    // FFmpeg autorotates before emitting RGB. A quarter turn swaps the row and column counts.
     for (const auto & side : info.value("side_data_list",json::array())) {
         if (side.value("side_data_type",std::string())=="Display Matrix") {
             if (std::abs(side.value("rotation",0)%180)==90) std::swap(width,height);
