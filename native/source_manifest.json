@@ -56,8 +56,8 @@
       "sha256": "d7372b09abfecc0edb91f331735515d36781e645c40c03934f1ae2e0f8fca264"
     },
     "include/native_video.h": {
-      "bytes": 8692,
-      "sha256": "1d5a877d8515a0a28f50229c8da128e7960aeea33182d49b530c7b83a3f35141"
+      "bytes": 9088,
+      "sha256": "61886e4c1d28fb7e01385cc15b76bc545b9c7a4ff0f5d7c4703b8d990dd76a2c"
     },
     "include/third_party/LICENSE.llama.cpp": {
       "bytes": 1078,
